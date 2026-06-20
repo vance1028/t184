@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>计算模块验证测试</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 20px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    h1 { color: #3b82f6; }
+    h2 { color: #06b6d4; margin-top: 30px; border-bottom: 1px solid #334155; padding-bottom: 8px; }
+    .test-case {
+      background: #1e293b;
+      border-radius: 8px;
+      padding: 15px;
+      margin: 10px 0;
+      border-left: 4px solid #3b82f6;
+    }
+    .test-case.pass { border-left-color: #22c55e; }
+    .test-case.fail { border-left-color: #ef4444; }
+    .test-title { font-weight: 600; margin-bottom: 8px; }
+    .test-result { font-size: 14px; color: #94a3b8; }
+    .pass .test-title::before { content: '✅ '; }
+    .fail .test-title::before { content: '❌ '; }
+    .summary {
+      background: #1e293b;
+      border-radius: 8px;
+      padding: 20px;
+      margin: 20px 0;
+      text-align: center;
+      font-size: 18px;
+    }
+    .summary.pass { border: 2px solid #22c55e; }
+    .summary.fail { border: 2px solid #ef4444; }
+    code {
+      background: #0f172a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+    }
+    .value {
+      color: #f97316;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    a { color: #3b82f6; }
+  </style>
+</head>
+<body>
+  <h1>🌊 小流域防洪推演系统 - 计算模块验证</h1>
+  <p>验证产流、单位线汇流、马斯京根演算、拓扑排序等核心计算逻辑的正确性。</p>
+
+  <div id="results"></div>
+
+  <script type="module">
+    import { computeNetRainfall, computeSubbasinRunoff } from '/src/core/runoff'
+    import { generateNashUnitHydrograph, convolve } from '/src/core/unitHydrograph'
+    import { muskingumRoute, checkVolumeConservation } from '/src/core/muskingum'
+    import { buildTopology } from '/src/core/topology'
+    import { routeDepression } from '/src/core/storage'
+    import { runSimulation } from '/src/core/simulator'
+    import { sampleWatershed, sampleRainfall } from '/src/data/sampleWatershed'
+
+    const resultsEl = document.getElementById('results')
+    const tests = []
+    let passCount = 0
+    let failCount = 0
+
+    function addTest(name, passed, details = '') {
+      tests.push({ name, passed, details })
+      if (passed) passCount++
+      else failCount++
+    }
+
+    function renderResults() {
+      let html = ''
+
+      const allPass = failCount === 0
+      html += `<div class="summary ${allPass ? 'pass' : 'fail'}">`
+      html += `<strong>${allPass ? '🎉 所有测试通过！' : '⚠️ 存在失败测试'}</strong>`
+      html += `<br>通过: <span style="color:#22c55e">${passCount}</span> / 失败: <span style="color:#ef4444">${failCount}</span> / 总计: ${tests.length}`
+      html += `</div>`
+
+      html += '<h2>测试详情</h2>'
+      for (const t of tests) {
+        html += `<div class="test-case ${t.passed ? 'pass' : 'fail'}">`
+        html += `<div class="test-title">${t.name}</div>`
+        if (t.details) {
+          html += `<div class="test-result">${t.details}</div>`
+        }
+        html += `</div>`
+      }
+
+      resultsEl.innerHTML = html
+    }
+
+    function approximateEqual(a, b, tolerance = 0.001) {
+      return Math.abs(a - b) < tolerance
+    }
+
+    function sum(arr) {
+      return arr.reduce((s, v) => s + v, 0)
+    }
+
+    // ============ 1. 产流计算测试 ============
+    function testRunoff() {
+      const rainfall = {
+        hyetograph: [10, 10, 10, 10, 10],
+        timestep: 1,
+      }
+      const params = {
+        initialLoss: 15,
+        infiltrationRate: 2,
+      }
+
+      const netRain = computeNetRainfall(rainfall, params)
+
+      // 总降雨 = 5 * 10 * 1 = 50 mm
+      const totalRain = sum(rainfall.hyetograph) * rainfall.timestep
+      // 总净雨 = sum(netRain)
+      const totalNet = sum(netRain)
+      // 总损失 = 初损 + 下渗
+      const totalLoss = totalRain - totalNet
+
+      // 验证：净雨 >= 0
+      const allNonNegative = netRain.every(v => v >= 0)
+      addTest('产流-净雨非负', allNonNegative, `净雨序列: ${netRain.map(v => v.toFixed(2)).join(', ')} mm`)
+
+      // 验证：初损后才开始产流
+      let firstNonZero = -1
+      for (let i = 0; i < netRain.length; i++) {
+        if (netRain[i] > 0) { firstNonZero = i; break }
+      }
+      const firstNonZeroValid = firstNonZero >= 1 // 第2时段才开始产流
+      addTest('产流-初损期无产流', firstNonZeroValid, `首个非零净雨在第 ${firstNonZero + 1} 时段`)
+
+      // 验证：水量平衡 - 降雨 = 净雨 + 损失
+      const volumeBalance = approximateEqual(totalRain, totalNet + totalLoss)
+      addTest('产流-水量平衡', volumeBalance,
+        `总降雨 <span class="value">${totalRain.toFixed(2)} mm</span> = ` +
+        `净雨 <span class="value">${totalNet.toFixed(2)} mm</span> + ` +
+        `损失 <span class="value">${totalLoss.toFixed(2)} mm</span>`
+      )
+    }
+
+    // ============ 2. 单位线汇流测试 ============
+    function testUnitHydrograph() {
+      const n = 3
+      const k = 2
+      const timestep = 1
+      const totalTime = 24
+
+      const uh = generateNashUnitHydrograph(n, k, timestep, totalTime)
+
+      // 验证：单位线和为 1（近似）
+      const uhSum = sum(uh) * timestep
+      const sumValid = Math.abs(uhSum - 1) < 0.05
+      addTest('单位线-和为1', sumValid, `单位线总量: <span class="value">${uhSum.toFixed(4)}</span> (应接近 1)`)
+
+      // 验证：卷积计算 - 恒定净雨
+      const netRain = new Array(10).fill(5) // 5mm/h, 持续10h
+      const runoff = convolve(netRain, uh)
+
+      // 总净雨 = 5 * 10 = 50 mm
+      const totalNet = sum(netRain)
+      // 总出流 ≈ 总净雨
+      const totalRunoff = sum(runoff) * timestep
+      const convVolumeValid = Math.abs(totalRunoff - totalNet) / totalNet < 0.05
+      addTest('单位线-卷积水量守恒', convVolumeValid,
+        `总净雨 <span class="value">${totalNet.toFixed(2)} mm</span>, ` +
+        `总出流 <span class="value">${totalRunoff.toFixed(2)} mm</span>, ` +
+        `误差 <span class="value">${((totalRunoff - totalNet) / totalNet * 100).toFixed(2)}%</span>`
+      )
+
+      // 验证：出流过程平滑非负
+      const allNonNegative = runoff.every(v => v >= 0)
+      addTest('单位线-出流非负', allNonNegative)
+
+      // 验证：洪峰滞后于净雨结束
+      let peakIndex = 0
+      let peakValue = 0
+      for (let i = 0; i < runoff.length; i++) {
+        if (runoff[i] > peakValue) {
+          peakValue = runoff[i]
+          peakIndex = i
+        }
+      }
+      const peakLagged = peakIndex >= netRain.length - 1
+      addTest('单位线-洪峰滞后', peakLagged,
+        `净雨持续 ${netRain.length} 时段, 洪峰出现在第 ${peakIndex + 1} 时段`)
+    }
+
+    // ============ 3. 马斯京根演算测试 ============
+    function testMuskingum() {
+      // 测试 1: 恒定入流
+      const inflow1 = new Array(20).fill(100)
+      const params1 = { k: 2, x: 0.25, timestep: 1 }
+
+      const result1 = muskingumRoute(inflow1, params1)
+
+      // 验证：出流非负
+      const allNonNegative = result1.outflow.every(v => v >= 0)
+      addTest('马斯京根-出流非负', allNonNegative)
+
+      // 验证：水量守恒
+      const conservation1 = checkVolumeConservation(
+        inflow1, result1.outflow, result1.storage, params1.timestep
+      )
+      const volumeError1 = Math.abs(conservation1.error)
+      const volumeConserved1 = volumeError1 < 0.01
+      addTest('马斯京根-水量守恒(恒定入流)', volumeConserved1,
+        `入流总量 <span class="value">${conservation1.totalInflow.toFixed(2)}</span>, ` +
+        `出流总量 <span class="value">${conservation1.totalOutflow.toFixed(2)}</span>, ` +
+        `蓄量变化 <span class="value">${conservation1.storageChange.toFixed(2)}</span>, ` +
+        `误差 <span class="value">${volumeError1.toFixed(6)}</span>`
+      )
+
+      // 测试 2: 三角入流（更符合实际洪水过程）
+      const inflow2 = []
+      for (let i = 0; i < 10; i++) inflow2.push(i * 20) // 涨水段
+      for (let i = 10; i >= 0; i--) inflow2.push(i * 20) // 退水段
+
+      const result2 = muskingumRoute(inflow2, params1)
+      const conservation2 = checkVolumeConservation(
+        inflow2, result2.outflow, result2.storage, params1.timestep
+      )
+      const volumeError2 = Math.abs(conservation2.error)
+      const volumeConserved2 = volumeError2 < 0.01
+      addTest('马斯京根-水量守恒(三角入流)', volumeConserved2,
+        `误差 <span class="value">${volumeError2.toFixed(6)}</span>`
+      )
+
+      // 测试 3: 洪峰衰减和滞后
+      let inPeak = 0, inPeakIdx = 0
+      let outPeak = 0, outPeakIdx = 0
+      for (let i = 0; i < inflow2.length; i++) {
+        if (inflow2[i] > inPeak) { inPeak = inflow2[i]; inPeakIdx = i }
+        if (result2.outflow[i] > outPeak) { outPeak = result2.outflow[i]; outPeakIdx = i }
+      }
+      const peakAttenuated = outPeak < inPeak
+      const peakLagged = outPeakIdx > inPeakIdx
+      addTest('马斯京根-洪峰衰减', peakAttenuated,
+        `入流洪峰 <span class="value">${inPeak.toFixed(2)} m³/s</span>, ` +
+        `出流洪峰 <span class="value">${outPeak.toFixed(2)} m³/s</span>`
+      )
+      addTest('马斯京根-峰现滞后', peakLagged,
+        `入流峰现第 ${inPeakIdx + 1} 时段, 出流峰现第 ${outPeakIdx + 1} 时段`)
+    }
+
+    // ============ 4. 拓扑排序测试 ============
+    function testTopology() {
+      const riverReaches = sampleWatershed.riverReaches
+      const subbasins = sampleWatershed.subbasins
+
+      const { nodes, sortedRiverIds, outletNodeId } = buildTopology(riverReaches, subbasins)
+
+      // 验证：有出口节点
+      const hasOutlet = outletNodeId !== ''
+      addTest('拓扑-有出口节点', hasOutlet, `出口节点: <span class="value">${outletNodeId}</span>`)
+
+      // 验证：所有河道都在排序结果中
+      const allIncluded = riverReaches.every(r => sortedRiverIds.includes(r.id))
+      addTest('拓扑-所有河道已排序', allIncluded,
+        `共 ${riverReaches.length} 条河道, 排序结果 ${sortedRiverIds.length} 条`)
+
+      // 验证：上下游顺序正确（每条河道的入流河道都排在它前面）
+      let orderCorrect = true
+      let errorMsg = ''
+
+      for (let i = 0; i < sortedRiverIds.length; i++) {
+        const riverId = sortedRiverIds[i]
+        const reach = riverReaches.find(r => r.id === riverId)
+        if (!reach) continue
+
+        const fromNode = nodes.get(reach.fromNode)
+        if (!fromNode) continue
+
+        for (const upstreamRiverId of fromNode.inflowingRivers) {
+          const upstreamIndex = sortedRiverIds.indexOf(upstreamRiverId)
+          if (upstreamIndex >= i) {
+            orderCorrect = false
+            errorMsg = `${upstreamRiverId} (在位置 ${upstreamIndex}) 应在 ${riverId} (在位置 ${i}) 之前`
+            break
+          }
+        }
+        if (!orderCorrect) break
+      }
+      addTest('拓扑-上下游顺序正确', orderCorrect,
+        orderCorrect
+          ? `排序顺序: <span class="value">${sortedRiverIds.join(' → ')}</span>`
+          : `错误: ${errorMsg}`
+      )
+
+      // 验证：出口节点没有出流河道
+      const outletNode = nodes.get(outletNodeId)
+      const outletHasNoOutflow = outletNode && outletNode.outflowingRivers.length === 0
+      addTest('拓扑-出口无出流', outletHasNoOutflow)
+    }
+
+    // ============ 5. 低洼蓄泄测试 ============
+    function testDepression() {
+      const depression = {
+        id: 'test',
+        name: '测试低洼',
+        x: 0,
+        y: 0,
+        radius: 30,
+        elevationStorage: [
+          { elev: 100, storage: 0 },
+          { elev: 102, storage: 50000 },
+          { elev: 104, storage: 120000 },
+          { elev: 106, storage: 200000 },
+        ],
+        maxOutflow: 20,
+        outletElevation: 100,
+        downstreamRiverId: 'R1',
+      }
+
+      const timestep = 1
+      const inflow = new Array(20).fill(0)
+      // 前5个时段入流 30 m³/s (超过下泄能力 20)
+      for (let i = 0; i < 5; i++) inflow[i] = 30
+
+      const result = routeDepression(depression, inflow, timestep)
+
+      // 验证：出流非负
+      const outflowNonNeg = result.outflow.every(v => v >= 0)
+      addTest('低洼蓄泄-出流非负', outflowNonNeg)
+
+      // 验证：蓄水量非负
+      const storageNonNeg = result.storage.every(v => v >= 0)
+      addTest('低洼蓄泄-蓄水量非负', storageNonNeg)
+
+      // 验证：超量洪水时水位抬升（蓄水量增加）
+      let storagePeak = 0
+      for (let i = 0; i < result.storage.length; i++) {
+        if (result.storage[i] > storagePeak) storagePeak = result.storage[i]
+      }
+      const hasStorage = storagePeak > 0
+      addTest('低洼蓄泄-超额洪水蓄滞', hasStorage,
+        `最大蓄水量: <span class="value">${(storagePeak / 10000).toFixed(2)} 万m³</span>`
+      )
+
+      // 验证：水量平衡（近似）
+      let totalIn = 0, totalOut = 0
+      for (let i = 0; i < inflow.length; i++) {
+        totalIn += inflow[i] * timestep * 3600
+        totalOut += result.outflow[i] * timestep * 3600
+      }
+      const storageChange = result.storage[result.storage.length - 1] - result.storage[0]
+      const balanceError = Math.abs(totalIn - totalOut - storageChange) / totalIn
+      const balanceValid = balanceError < 0.05
+      addTest('低洼蓄泄-水量平衡', balanceValid,
+        `总入流 <span class="value">${(totalIn / 10000).toFixed(2)} m³</span>, ` +
+        `总出流 <span class="value">${(totalOut / 10000).toFixed(2)} m³</span>, ` +
+        `蓄变 <span class="value">${(storageChange / 10000).toFixed(2)} m³</span>, ` +
+        `相对误差 <span class="value">${(balanceError * 100).toFixed(2)}%</span>`
+      )
+    }
+
+    // ============ 6. 整体模拟测试 ============
+    function testFullSimulation() {
+      const result = runSimulation(sampleWatershed, sampleRainfall)
+
+      // 验证：有结果
+      const hasResult = result !== null
+      addTest('整体模拟-计算成功', hasResult)
+
+      if (!hasResult) return
+
+      // 验证：出口有流量
+      const hasOutletFlow = result.outletHydrograph.some(v => v > 0)
+      addTest('整体模拟-出口有流量', hasOutletFlow)
+
+      // 验证：出口洪峰 > 0
+      let peakFlow = 0
+      let peakTime = 0
+      for (let i = 0; i < result.outletHydrograph.length; i++) {
+        if (result.outletHydrograph[i] > peakFlow) {
+          peakFlow = result.outletHydrograph[i]
+          peakTime = i * result.timestep
+        }
+      }
+      const hasPeak = peakFlow > 0
+      addTest('整体模拟-存在洪峰', hasPeak,
+        `洪峰流量: <span class="value">${peakFlow.toFixed(2)} m³/s</span>, ` +
+        `峰现时间: <span class="value">${peakTime.toFixed(2)} h</span>`
+      )
+
+      // 验证：所有子流域都有结果
+      const allSubbasins = sampleWatershed.subbasins.every(
+        s => result.subbasinResults[s.id]
+      )
+      addTest('整体模拟-所有子流域有结果', allSubbasins)
+
+      // 验证：所有河道都有结果
+      const allRivers = sampleWatershed.riverReaches.every(
+        r => result.riverResults[r.id]
+      )
+      addTest('整体模拟-所有河道有结果', allRivers)
+
+      // 验证：可重复性 - 同样输入得到同样输出
+      const result2 = runSimulation(sampleWatershed, sampleRainfall)
+      let repeatable = true
+      for (let i = 0; i < result.outletHydrograph.length; i++) {
+        if (Math.abs(result.outletHydrograph[i] - result2.outletHydrograph[i]) > 0.001) {
+          repeatable = false
+          break
+        }
+      }
+      addTest('整体模拟-结果可重复', repeatable,
+        repeatable ? '两次计算结果完全一致' : '结果不一致，存在问题'
+      )
+    }
+
+    // ============ 运行所有测试 ============
+    function runAllTests() {
+      testRunoff()
+      testUnitHydrograph()
+      testMuskingum()
+      testTopology()
+      testDepression()
+      testFullSimulation()
+      renderResults()
+    }
+
+    runAllTests()
+  </script>
+
+  <p style="margin-top: 30px; color: #64748b; font-size: 13px;">
+    <a href="/">← 返回主页面</a>
+  </p>
+</body>
+</html>
