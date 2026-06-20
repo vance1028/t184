@@ -3,9 +3,10 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useWatershedStore } from '@/stores/watershed'
 import { useSimulationStore } from '@/stores/simulation'
 import { usePlayerStore } from '@/stores/player'
+import type { RiverReach } from '@/core/types'
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
-const containerRef = ref<HTMLDivElement | null>(null)
+const _containerRef = ref<HTMLDivElement | null>(null)
 let ctx: CanvasRenderingContext2D | null = null
 let animationId: number | null = null
 
@@ -194,7 +195,7 @@ function drawRivers() {
   }
 }
 
-function drawFlowParticles(reach: any, flow: number) {
+function drawFlowParticles(reach: RiverReach, flow: number) {
   if (!ctx) return
   const particleCount = Math.min(Math.floor(flow / 10), 8)
   if (particleCount === 0) return
@@ -400,13 +401,13 @@ onUnmounted(() => {
       <span class="title">流域概化示意图</span>
       <div class="legend">
         <span class="legend-item">
-          <span class="dot subbasin"></span> 子流域
+          <span class="dot subbasin" /> 子流域
         </span>
         <span class="legend-item">
-          <span class="dot river"></span> 河道
+          <span class="dot river" /> 河道
         </span>
         <span class="legend-item">
-          <span class="dot depression"></span> 低洼区
+          <span class="dot depression" /> 低洼区
         </span>
       </div>
     </div>

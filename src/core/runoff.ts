@@ -14,7 +14,7 @@ export function computeNetRainfall(
 
   const netRain: number[] = []
   let remainingInitialLoss = initialLoss
-  let cumulativeInfiltration = 0
+  let _cumulativeInfiltration = 0
 
   for (let i = 0; i < hyetograph.length; i++) {
     const rainIntensity = hyetograph[i]
@@ -31,12 +31,12 @@ export function computeNetRainfall(
         remainingInitialLoss = 0
         const infiltration = Math.min(infiltrationRate * timestep, excessAfterInitial)
         net = excessAfterInitial - infiltration
-        cumulativeInfiltration += infiltration
+        _cumulativeInfiltration += infiltration
       }
     } else {
       const infiltration = Math.min(infiltrationRate * timestep, rainDepth)
       net = rainDepth - infiltration
-      cumulativeInfiltration += infiltration
+      _cumulativeInfiltration += infiltration
     }
 
     netRain.push(Math.max(0, net))

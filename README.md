@@ -1,5 +1,164 @@
-# Vue 3 + TypeScript + Vite
+# 🌊 小流域防洪推演系统
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+Watershed Flood Simulation System - 一个在浏览器中运行的小流域洪水过程推演工具。
 
-Learn more about the recommended Project Setup and IDE Support in the [Vue Docs TypeScript Guide](https://vuejs.org/guide/typescript/overview.html#project-setup).
+## ✨ 功能特性
+
+### 核心计算模块
+- **产流计算**：初损 + 下渗法，将降雨扣损得到净雨
+- **坡面汇流**：纳希单位线法，将净雨转化为子流域出流
+- **河道汇流**：马斯京根法逐段演算，按河网拓扑顺序推进
+- **低洼蓄滞**：基于水位-库容曲线的蓄泄演算，超量洪水蓄滞
+- **河网拓扑**：自动拓扑排序，确保上游先算、下游后算，汇合点正确叠加
+
+### 可视化交互
+- **流域示意图**：Canvas 绘制，子流域、河道、低洼区一目了然
+- **洪水演进动画**：河道按流量大小变色变粗，低洼区按水位渲染淹没范围
+- **图表展示**：
+  - 降雨过程（倒挂雨柱）
+  - 出口洪水过程线
+  - 子流域/河道进出流对比
+  - 洪峰流量、峰现时间、洪水总量特征值
+- **播放控制**：1-60 倍加速播放、暂停、重置、时间轴拖动
+- **参数调节**：降雨、产流、汇流、低洼区参数实时调整联动重算
+- **计算验证**：内置 30+ 项计算逻辑验证，确保结果正确
+
+## 🛠️ 技术栈
+
+- **前端框架**：Vue 3 + TypeScript
+- **构建工具**：Vite 5
+- **状态管理**：Pinia
+- **图表库**：Chart.js
+- **样式**：SCSS
+- **测试框架**：Vitest
+- **代码规范**：ESLint + TypeScript
+
+## 📁 项目结构
+
+```
+├── src/
+│   ├── core/                 # 核心计算模块（纯逻辑，与界面分离）
+│   │   ├── types.ts          # 类型定义
+│   │   ├── runoff.ts         # 产流计算
+│   │   ├── unitHydrograph.ts # 单位线汇流
+│   │   ├── muskingum.ts      # 马斯京根河道演算
+│   │   ├── storage.ts        # 低洼蓄泄演算
+│   │   ├── topology.ts       # 河网拓扑排序
+│   │   └── simulator.ts      # 总调度器
+│   ├── data/                 # 示例数据
+│   │   └── sampleWatershed.ts
+│   ├── stores/               # Pinia 状态管理
+│   ├── components/           # Vue 组件
+│   └── pages/                # 页面
+├── tests/                    # 单元测试
+├── .eslintrc.cjs             # ESLint 配置
+├── vite.config.ts            # Vite 配置
+└── vitest.config.ts          # Vitest 配置
+```
+
+## 🚀 快速开始
+
+### 安装依赖
+
+```bash
+pnpm install
+```
+
+### 开发模式
+
+```bash
+pnpm dev
+```
+
+开发服务器启动在 `http://localhost:7768`
+
+### 构建生产版本
+
+```bash
+pnpm build
+```
+
+### 预览生产构建
+
+```bash
+pnpm preview
+```
+
+## 🧪 验证与测试
+
+### 类型检查
+
+```bash
+pnpm check
+```
+
+### 代码规范检查
+
+```bash
+pnpm lint
+```
+
+自动修复 lint 问题：
+
+```bash
+pnpm lint:fix
+```
+
+### 单元测试
+
+```bash
+pnpm test
+```
+
+监听模式：
+
+```bash
+pnpm test:watch
+```
+
+## 📊 计算逻辑验证
+
+系统内置了完整的计算逻辑验证，覆盖以下方面：
+
+1. **产流验证**：净雨非负、初损期无产流、水量平衡
+2. **单位线验证**：总量接近 1、卷积水量守恒、洪峰滞后
+3. **马斯京根验证**：出流非负、水量守恒、洪峰衰减、峰现滞后
+4. **拓扑验证**：包含所有河道、上下游顺序正确、有出口节点
+5. **低洼蓄泄验证**：出流非负、蓄水量非负、超额洪水蓄滞、水量平衡
+6. **整体验证**：计算成功、出口有流量、结果可重复、低洼影响出口过程
+
+所有验证均可在页面左下角的"计算逻辑验证"面板中查看。
+
+## 🎛️ 参数说明
+
+### 降雨参数
+- **峰值雨强**：5-80 mm/h
+- **降雨历时**：6-72 h
+- **雨峰位置**：20%-80%
+
+### 产流参数（每个子流域）
+- **初损**：0-50 mm
+- **稳渗率**：0-20 mm/h
+- **退水系数**：1-10 h
+
+### 汇流参数（每段河道）
+- **马斯京根 K**：0.5-10 h
+- **马斯京根 x**：0-0.5
+
+### 低洼区参数
+- **泄流系数**：1-30
+- **高程-库容关系**：可调整每个点的高程和库容
+
+## 🔧 开发说明
+
+### 计算内核与界面分离
+核心计算逻辑全部位于 `src/core/` 目录下，纯 TypeScript 实现，不依赖任何 UI 框架，可以单独提取使用或验证。
+
+### 可扩展性
+- 新增产流方法：在 `runoff.ts` 中添加新函数
+- 新增汇流方法：在 `unitHydrograph.ts` 或 `muskingum.ts` 中扩展
+- 新增示例流域：在 `data/` 目录下创建新的流域数据
+
+## 📝 License
+
+MIT

@@ -25,7 +25,7 @@ export function muskingumRoute(
   inflow: number[],
   params: MuskingumParams
 ): { outflow: number[]; storage: number[] } {
-  const { k, x, timestep } = params
+  const { k, x } = params
   const { c1, c2, c3 } = computeMuskingumCoefficients(params)
 
   const n = inflow.length

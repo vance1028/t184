@@ -27,6 +27,7 @@ export function runSimulation(watershed: Watershed): SimulationResult {
   const { nodes, sortedRiverIds } = buildTopology(riverReaches, subbasins)
 
   const riverResults: Record<string, RiverResult> = {}
+  const depressionResults: Record<string, DepressionResult> = {}
 
   for (const riverId of sortedRiverIds) {
     const reach = riverReaches.find((r) => r.id === riverId)
@@ -55,20 +56,38 @@ export function runSimulation(watershed: Watershed): SimulationResult {
       }
     }
 
-    const { outflow, storage } = routeRiverReach(reach, inflow, timestep)
-    riverResults[riverId] = { inflow, outflow, storage }
+    const routed = routeRiverReach(reach, inflow, timestep)
+
+    const depressionsOnReach = depressions.filter((d) => d.riverReachId === riverId)
+    let currentOutflow = routed.outflow
+    const currentStorage = routed.storage
+
+    for (const dep of depressionsOnReach) {
+      const depResult = routeDepression(dep, currentOutflow, timestep)
+
+      depressionResults[dep.id] = {
+        inflow: currentOutflow.slice(),
+        outflow: depResult.outflow,
+        waterLevel: depResult.waterLevel,
+        storage: depResult.storage,
+      }
+
+      currentOutflow = depResult.outflow
+
+      for (let t = 0; t < currentStorage.length; t++) {
+        currentStorage[t] += depResult.storage[t]
+      }
+    }
+
+    riverResults[riverId] = {
+      inflow,
+      outflow: currentOutflow,
+      storage: currentStorage,
+    }
   }
 
-  const depressionResults: Record<string, DepressionResult> = {}
   for (const dep of depressions) {
-    const reachResult = riverResults[dep.riverReachId]
-    if (reachResult) {
-      const depResult = routeDepression(dep, reachResult.inflow, timestep)
-      depressionResults[dep.id] = {
-        inflow: reachResult.inflow,
-        ...depResult,
-      }
-    } else {
+    if (!depressionResults[dep.id]) {
       depressionResults[dep.id] = {
         inflow: new Array(totalTimesteps).fill(0),
         outflow: new Array(totalTimesteps).fill(0),

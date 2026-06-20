@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 import { useSimulationStore } from '@/stores/simulation'
 
@@ -66,22 +66,34 @@ onUnmounted(() => {
 <template>
   <div class="player-controls">
     <div class="controls-left">
-      <button class="play-btn" @click="playerStore.togglePlay">
+      <button
+        class="play-btn"
+        @click="playerStore.togglePlay"
+      >
         <span v-if="!playerStore.isPlaying">▶</span>
         <span v-else>⏸</span>
       </button>
 
-      <button class="reset-btn" @click="playerStore.reset" title="重置">
+      <button
+        class="reset-btn"
+        title="重置"
+        @click="playerStore.reset"
+      >
         ⏮
       </button>
     </div>
 
     <div class="timeline-section">
-      <div class="time-label start">{{ currentTimeLabel }}</div>
+      <div class="time-label start">
+        {{ currentTimeLabel }}
+      </div>
 
       <div class="timeline-wrapper">
         <div class="timeline-track">
-          <div class="timeline-fill" :style="{ width: progressPercent + '%' }"></div>
+          <div
+            class="timeline-fill"
+            :style="{ width: progressPercent + '%' }"
+          />
           <input
             type="range"
             :value="playerStore.currentTime"
@@ -89,11 +101,13 @@ onUnmounted(() => {
             step="0.1"
             class="timeline-slider"
             @input="handleTimelineInput"
-          />
+          >
         </div>
       </div>
 
-      <div class="time-label end">{{ totalTimeLabel }}</div>
+      <div class="time-label end">
+        {{ totalTimeLabel }}
+      </div>
     </div>
 
     <div class="controls-right">

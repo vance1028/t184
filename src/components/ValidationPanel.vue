@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { computeNetRainfall } from '@/core/runoff'
+import { computeNetRainfall, type RunoffParams } from '@/core/runoff'
 import { generateNashUnitHydrograph, convolve } from '@/core/unitHydrograph'
-import { muskingumRoute, checkVolumeConservation } from '@/core/muskingum'
+import { muskingumRoute, checkVolumeConservation, type MuskingumParams } from '@/core/muskingum'
 import { buildTopology } from '@/core/topology'
 import { routeDepression } from '@/core/storage'
 import { runSimulation } from '@/core/simulator'
 import { sampleWatershed } from '@/data/sampleWatershed'
+import type { RainfallEvent, Depression } from '@/core/types'
 
 interface TestCase {
   name: string
@@ -44,22 +45,23 @@ function runTests() {
   testTopology()
   testDepression()
   testFullSimulation()
+  testDepressionImpact()
 
   allPass.value = failCount.value === 0
 }
 
 function testRunoff() {
-  const rainfall = {
+  const rainfall: RainfallEvent = {
     hyetograph: [10, 10, 10, 10, 10],
     timestep: 1,
     duration: 5,
   }
-  const params = {
+  const params: RunoffParams = {
     initialLoss: 15,
     infiltrationRate: 2,
   }
 
-  const netRain = computeNetRainfall(rainfall as any, params as any)
+  const netRain = computeNetRainfall(rainfall, params)
 
   const totalRain = sum(rainfall.hyetograph) * rainfall.timestep
   const totalNet = sum(netRain)
@@ -122,9 +124,9 @@ function testUnitHydrograph() {
 
 function testMuskingum() {
   const inflow1 = new Array(20).fill(100)
-  const params1 = { k: 2, x: 0.25, timestep: 1 }
+  const params1: MuskingumParams = { k: 2, x: 0.25, timestep: 1 }
 
-  const result1 = muskingumRoute(inflow1, params1 as any)
+  const result1 = muskingumRoute(inflow1, params1)
 
   const allNonNegative = result1.outflow.every(v => v >= 0)
   addTest('马斯京根-出流非负', allNonNegative)
@@ -141,7 +143,7 @@ function testMuskingum() {
   for (let i = 0; i < 10; i++) inflow2.push(i * 20)
   for (let i = 10; i >= 0; i--) inflow2.push(i * 20)
 
-  const result2 = muskingumRoute(inflow2, params1 as any)
+  const result2 = muskingumRoute(inflow2, params1)
   const conservation2 = checkVolumeConservation(
     inflow2, result2.outflow, result2.storage, params1.timestep
   )
@@ -210,8 +212,8 @@ function testTopology() {
 }
 
 function testDepression() {
-  const depression = {
-    id: 'test',
+  const depression: Depression = {
+    id: 'D1',
     name: '测试低洼',
     x: 0,
     y: 0,
@@ -231,7 +233,7 @@ function testDepression() {
   const inflow = new Array(20).fill(0)
   for (let i = 0; i < 5; i++) inflow[i] = 30
 
-  const result = routeDepression(depression as any, inflow, timestep)
+  const result = routeDepression(depression, inflow, timestep)
 
   const outflowNonNeg = result.outflow.every(v => v >= 0)
   addTest('低洼蓄泄-出流非负', outflowNonNeg)
@@ -305,6 +307,63 @@ function testFullSimulation() {
     repeatable ? '两次计算结果完全一致' : '结果不一致，存在问题')
 }
 
+function testDepressionImpact() {
+  if (sampleWatershed.depressions.length === 0) {
+    addTest('低洼蓄滞-影响出口过程', false, '无低洼区数据')
+    return
+  }
+
+  const watershedWithDepression = JSON.parse(JSON.stringify(sampleWatershed))
+  const watershedNoDepression = JSON.parse(JSON.stringify(sampleWatershed))
+
+  watershedNoDepression.depressions = []
+
+  const resultWithDep = runSimulation(watershedWithDepression)
+  const resultNoDep = runSimulation(watershedNoDepression)
+
+  let peakWithDep = 0, peakTimeWithDep = 0
+  let peakNoDep = 0, peakTimeNoDep = 0
+
+  for (let i = 0; i < resultWithDep.outletHydrograph.length; i++) {
+    if (resultWithDep.outletHydrograph[i] > peakWithDep) {
+      peakWithDep = resultWithDep.outletHydrograph[i]
+      peakTimeWithDep = i * resultWithDep.timestep
+    }
+    if (resultNoDep.outletHydrograph[i] > peakNoDep) {
+      peakNoDep = resultNoDep.outletHydrograph[i]
+      peakTimeNoDep = i * resultNoDep.timestep
+    }
+  }
+
+  const peakReduced = peakWithDep < peakNoDep
+  addTest('低洼蓄滞-洪峰衰减', peakReduced,
+    `无低洼洪峰 ${peakNoDep.toFixed(2)} m³/s, 有低洼洪峰 ${peakWithDep.toFixed(2)} m³/s, 削减 ${((peakNoDep - peakWithDep) / peakNoDep * 100).toFixed(1)}%`)
+
+  const peakLagged = peakTimeWithDep >= peakTimeNoDep
+  addTest('低洼蓄滞-峰现滞后', peakLagged,
+    `无低洼峰现 ${peakTimeNoDep.toFixed(2)} h, 有低洼峰现 ${peakTimeWithDep.toFixed(2)} h, 滞后 ${(peakTimeWithDep - peakTimeNoDep).toFixed(2)} h`)
+
+  let volWithDep = 0, volNoDep = 0
+  for (let i = 0; i < resultWithDep.outletHydrograph.length; i++) {
+    volWithDep += resultWithDep.outletHydrograph[i] * resultWithDep.timestep * 3600
+    volNoDep += resultNoDep.outletHydrograph[i] * resultNoDep.timestep * 3600
+  }
+  const volDiff = Math.abs(volWithDep - volNoDep) / volNoDep
+  addTest('低洼蓄滞-总洪量相近', volDiff < 0.02,
+    `无低洼总洪量 ${(volNoDep / 10000).toFixed(2)} 万m³, 有低洼 ${(volWithDep / 10000).toFixed(2)} 万m³, 差 ${(volDiff * 100).toFixed(2)}%`)
+
+  const depResult = resultWithDep.depressionResults[sampleWatershed.depressions[0].id]
+  let maxStorage = 0
+  if (depResult) {
+    for (let i = 0; i < depResult.storage.length; i++) {
+      if (depResult.storage[i] > maxStorage) maxStorage = depResult.storage[i]
+    }
+  }
+  const hasStorage = maxStorage > 0
+  addTest('低洼蓄滞-实际蓄滞水量', hasStorage,
+    `最大蓄水量 ${(maxStorage / 10000).toFixed(2)} 万m³`)
+}
+
 onMounted(() => {
   runTests()
 })
@@ -314,7 +373,10 @@ onMounted(() => {
   <div class="validation-panel">
     <div class="panel-header">
       <span class="panel-title">计算逻辑验证</span>
-      <span class="badge" :class="{ pass: allPass, fail: !allPass }">
+      <span
+        class="badge"
+        :class="{ pass: allPass, fail: !allPass }"
+      >
         {{ allPass ? '全部通过' : '存在问题' }}
       </span>
     </div>
@@ -324,12 +386,12 @@ onMounted(() => {
         <span class="num pass">{{ passCount }}</span>
         <span class="label">通过</span>
       </div>
-      <div class="summary-divider"></div>
+      <div class="summary-divider" />
       <div class="summary-item">
         <span class="num fail">{{ failCount }}</span>
         <span class="label">失败</span>
       </div>
-      <div class="summary-divider"></div>
+      <div class="summary-divider" />
       <div class="summary-item">
         <span class="num total">{{ tests.length }}</span>
         <span class="label">总计</span>
@@ -347,11 +409,19 @@ onMounted(() => {
           <span class="icon">{{ t.passed ? '✅' : '❌' }}</span>
           <span class="test-name">{{ t.name }}</span>
         </div>
-        <div v-if="t.details" class="test-details">{{ t.details }}</div>
+        <div
+          v-if="t.details"
+          class="test-details"
+        >
+          {{ t.details }}
+        </div>
       </div>
     </div>
 
-    <button class="rerun-btn" @click="runTests">
+    <button
+      class="rerun-btn"
+      @click="runTests"
+    >
       🔄 重新运行测试
     </button>
   </div>
@@ -361,9 +431,13 @@ onMounted(() => {
 .validation-panel {
   background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
   border-radius: 12px;
-  padding: 16px;
+  padding: 14px;
   border: 1px solid rgba(59, 130, 246, 0.2);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
 .panel-header {
@@ -436,7 +510,8 @@ onMounted(() => {
 }
 
 .test-list {
-  max-height: 300px;
+  flex: 1;
+  min-height: 120px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

@@ -62,7 +62,7 @@ const depressionOutflow = computed(() => {
   return result?.outflow || []
 })
 
-const depressionWaterLevel = computed(() => {
+const _depressionWaterLevel = computed(() => {
   if (!playerStore.selectedDepressionId) return []
   const result = simulationStore.getDepressionResult(playerStore.selectedDepressionId)
   return result?.waterLevel || []
@@ -86,9 +86,12 @@ const depressionWaterLevel = computed(() => {
         color="#f97316"
       />
 
-      <div v-if="selectedSubbasin" class="selection-panel">
+      <div
+        v-if="selectedSubbasin"
+        class="selection-panel"
+      >
         <div class="selection-title">
-          <span class="dot subbasin"></span>
+          <span class="dot subbasin" />
           {{ selectedSubbasin.name }}
         </div>
         <HydrographChart
@@ -103,9 +106,12 @@ const depressionWaterLevel = computed(() => {
         />
       </div>
 
-      <div v-if="selectedRiver" class="selection-panel">
+      <div
+        v-if="selectedRiver"
+        class="selection-panel"
+      >
         <div class="selection-title">
-          <span class="dot river"></span>
+          <span class="dot river" />
           {{ selectedRiver.name }}
         </div>
         <HydrographChart
@@ -120,9 +126,12 @@ const depressionWaterLevel = computed(() => {
         />
       </div>
 
-      <div v-if="selectedDepression" class="selection-panel">
+      <div
+        v-if="selectedDepression"
+        class="selection-panel"
+      >
         <div class="selection-title">
-          <span class="dot depression"></span>
+          <span class="dot depression" />
           {{ selectedDepression.name }}
         </div>
         <HydrographChart
@@ -137,7 +146,10 @@ const depressionWaterLevel = computed(() => {
         />
       </div>
 
-      <div v-if="!playerStore.hasSelection" class="hint">
+      <div
+        v-if="!playerStore.hasSelection"
+        class="hint"
+      >
         <p>💡 点击左侧示意图中的子流域、河道或低洼区，查看详细过程线</p>
       </div>
     </div>
@@ -149,6 +161,7 @@ const depressionWaterLevel = computed(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
   background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
   border-radius: 12px;
   padding: 16px;

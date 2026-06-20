@@ -158,9 +158,11 @@ onMounted(() => {
 
 <template>
   <div class="chart-container">
-    <div class="chart-title">降雨过程</div>
+    <div class="chart-title">
+      降雨过程
+    </div>
     <div class="chart-wrapper">
-      <canvas ref="chartRef"></canvas>
+      <canvas ref="chartRef" />
     </div>
   </div>
 </template>

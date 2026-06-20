@@ -21,7 +21,9 @@ onMounted(() => {
   <div class="home-page">
     <header class="app-header">
       <div class="header-left">
-        <h1 class="app-title">🌊 小流域防洪推演系统</h1>
+        <h1 class="app-title">
+          🌊 小流域防洪推演系统
+        </h1>
         <span class="app-subtitle">Watershed Flood Simulation</span>
       </div>
       <div class="header-right">
@@ -58,13 +60,15 @@ onMounted(() => {
 .home-page {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  min-height: 100vh;
   width: 100vw;
   background: #020617;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .app-header {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -109,10 +113,11 @@ onMounted(() => {
 .main-content {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr 340px;
+  grid-template-columns: minmax(380px, 1fr) minmax(420px, 1fr) 340px;
   gap: 14px;
   padding: 14px;
   min-height: 0;
+  align-items: start;
 }
 
 .left-section {
@@ -120,14 +125,22 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: calc(100vh - 120px);
+  min-height: 600px;
 
   .left-top {
     flex: 1;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   .left-bottom {
     flex-shrink: 0;
+    max-height: 45%;
+    min-height: 260px;
+    display: flex;
+    flex-direction: column;
   }
 }
 
@@ -135,15 +148,44 @@ onMounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  height: calc(100vh - 120px);
+  min-height: 600px;
 }
 
 .right-section {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  height: calc(100vh - 120px);
+  min-height: 600px;
 }
 
 .app-footer {
+  flex-shrink: 0;
   padding: 0 14px 14px 14px;
+}
+
+@media (max-width: 1200px) {
+  .main-content {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .right-section {
+    grid-column: 1 / -1;
+    height: auto;
+    min-height: 500px;
+  }
+}
+
+@media (max-width: 800px) {
+  .main-content {
+    grid-template-columns: 1fr;
+  }
+
+  .center-section,
+  .left-section {
+    height: auto;
+    min-height: 500px;
+  }
 }
 </style>

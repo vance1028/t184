@@ -18,7 +18,7 @@ const chartRef = ref<HTMLCanvasElement | null>(null)
 let chartInstance: Chart | null = null
 
 const simulationStore = useSimulationStore()
-const playerStore = usePlayerStore()
+const _playerStore = usePlayerStore()
 
 const chartColor = computed(() => props.color || '#3b82f6')
 
@@ -149,9 +149,11 @@ onMounted(() => {
 
 <template>
   <div class="chart-container">
-    <div class="chart-title">{{ title || '流量过程' }}</div>
+    <div class="chart-title">
+      {{ title || '流量过程' }}
+    </div>
     <div class="chart-wrapper">
-      <canvas ref="chartRef"></canvas>
+      <canvas ref="chartRef" />
     </div>
   </div>
 </template>

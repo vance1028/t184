@@ -30,7 +30,9 @@ const features = computed(() => {
 
 <template>
   <div class="feature-values">
-    <div class="values-title">洪水特征值</div>
+    <div class="values-title">
+      洪水特征值
+    </div>
     <div class="values-grid">
       <div
         v-for="(f, idx) in features"
@@ -38,9 +40,15 @@ const features = computed(() => {
         class="value-card"
         :style="{ '--accent-color': f.color }"
       >
-        <div class="value-label">{{ f.label }}</div>
-        <div class="value-number">{{ f.value }}</div>
-        <div class="value-unit">{{ f.unit }}</div>
+        <div class="value-label">
+          {{ f.label }}
+        </div>
+        <div class="value-number">
+          {{ f.value }}
+        </div>
+        <div class="value-unit">
+          {{ f.unit }}
+        </div>
       </div>
     </div>
   </div>
